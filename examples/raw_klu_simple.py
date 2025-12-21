@@ -14,6 +14,8 @@ def main():
     symbolic = klu.analyze(n, Ap, Ai, common)
     numeric = klu.factor(Ap, Ai, Ax, symbolic, common)
     klu.solve(symbolic, numeric, n, 1, b, common)
+    numeric.free(common)
+    symbolic.free(common)
     print(b)
 
 

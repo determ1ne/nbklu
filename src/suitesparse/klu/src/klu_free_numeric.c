@@ -70,8 +70,8 @@ int KLU_free_numeric
 
     KLU_free (Numeric->Work, Numeric->worksize, 1, Common) ;
 
-    KLU_free (Numeric, 1, sizeof (KLU_numeric), Common) ;
+    // KLU_free (Numeric, 1, sizeof (KLU_numeric), Common) ;
 
-    *NumericHandle = NULL ;
+    // *NumericHandle = NULL ;
     return (TRUE) ;
 }
