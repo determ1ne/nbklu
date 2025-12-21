@@ -24,3 +24,7 @@ file(GLOB SUITESPARSE_KLU_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/klu/src/*.c")
 add_library(klu ${SUITESPARSE_KLU_SOURCES})
 target_include_directories(klu PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/klu/include)
 target_link_libraries(klu PUBLIC suitesparse_config amd colamd btf)
+
+set_target_properties(amd btf colamd klu suitesparse_config 
+  PROPERTIES POSITION_INDEPENDENT_CODE ON
+)
