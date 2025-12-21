@@ -3,9 +3,12 @@ project(${SKBUILD_PROJECT_NAME} LANGUAGES CXX)
 
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/src/suitesparse)
 
-find_package(Python 3.10 REQUIRED COMPONENTS Interpreter Development.Module)
+find_package(Python 3.10 REQUIRED
+  COMPONENTS Interpreter Development.Module
+  OPTIONAL_COMPONENTS Development.SABIModule
+)
 find_package(nanobind CONFIG REQUIRED)
 
-nanobind_add_module(_nbklu NB_STATIC src/_nbklu/main.cc)
-target_link_libraries(_nbklu PRIVATE klu)
-install(TARGETS _nbklu LIBRARY DESTINATION nbklu)
+nanobind_add_module(_ext NB_STATIC STABLE_ABI src/_ext/main.cc)
+target_link_libraries(_ext PRIVATE klu)
+install(TARGETS _ext LIBRARY DESTINATION nbklu)

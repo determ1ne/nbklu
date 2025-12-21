@@ -6,7 +6,7 @@
 
 namespace nb = nanobind;
 
-NB_MODULE(_nbklu, m) {
+NB_MODULE(_ext, m) {
     m.doc() = "KLU sparse solver Python bindings";
 
     // Define klu_common struct wrapper
