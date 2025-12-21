@@ -6,3 +6,4 @@ dist/
 compile_commands.json
 tmp/
 wheelhouse/
+.vscode/settings.json
