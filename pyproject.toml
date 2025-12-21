@@ -1,6 +1,6 @@
 [project]
 name = "nbklu"
-version = "0.1.0"
+version = "0.2.0"
 description = "Python wrapper for KLU"
 readme = "README.md"
 authors = [
