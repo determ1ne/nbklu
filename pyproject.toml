@@ -1,7 +1,7 @@
 [project]
 name = "nbklu"
 version = "0.1.0"
-description = "Add your description here"
+description = "Python wrapper for KLU"
 readme = "README.md"
 authors = [
     { name = "Azuk 443", email = "me@azuk.top" }
