@@ -1,3 +1,9 @@
+"""Optional SciPy-compatible API for KLU solvers.
+
+This module provides wrappers that mirror common ``scipy.sparse.linalg`` entry
+points (`spsolve`, `factorized`, `splu`) while dispatching to ``nbklu.KLUSolver``.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -76,12 +82,24 @@ def _solve_like_scipy(solver: Any, b: NDArray[Any], *, trans: str = "N") -> NDAr
 
 @dataclass
 class KLUFactorization:
+    """Reusable KLU factorization returned by :func:`splu`."""
+
     solver: Any
     shape: tuple[int, int]
     nnz: int
     dtype: np.dtype[Any]
 
     def solve(self, b: NDArray[Any], trans: str = "N") -> NDArray[Any]:
+        """Solve with cached factors.
+
+        Parameters
+        ----------
+        b
+            Right-hand side, shape ``(n,)`` or ``(n, nrhs)``.
+        trans
+            ``"N"`` for ``A x = b``, ``"T"`` for ``A.T x = b``, ``"H"`` for
+            ``A.H x = b`` (complex only).
+        """
         return _solve_like_scipy(self.solver, b, trans=trans)
 
     def __call__(self, b: NDArray[Any]) -> NDArray[Any]:
@@ -99,6 +117,13 @@ def splu(
     index_bits: int | None = None,
     singular_as_error: bool = False,
 ) -> KLUFactorization:
+    """Factor a sparse square matrix and return a reusable solver object.
+
+    Parameters follow SciPy's ``splu`` shape where practical. Compatibility-only
+    arguments (`permc_spec`, `diag_pivot_thresh`, `options`) are currently
+    accepted but not applied directly; use ``solver.common`` options on the
+    returned object for KLU-specific tuning.
+    """
     if permc_spec is not None:
         warnings.warn(
             "permc_spec is accepted for compatibility but currently ignored; "
@@ -129,6 +154,7 @@ def factorized(
     index_bits: int | None = None,
     singular_as_error: bool = False,
 ) -> Callable[[NDArray[Any]], NDArray[Any]]:
+    """Return a callable that solves with a cached KLU factorization."""
     fac = splu(
         A,
         index_bits=index_bits,
@@ -146,6 +172,11 @@ def spsolve(
     index_bits: int | None = None,
     singular_as_error: bool = False,
 ) -> NDArray[Any]:
+    """Solve a sparse linear system ``A x = b`` with KLU.
+
+    Accepts SciPy sparse matrices/arrays and RHS vectors/matrices compatible
+    with ``scipy.sparse.linalg.spsolve`` conventions.
+    """
     if use_umfpack is not None:
         warnings.warn("use_umfpack is accepted for compatibility but ignored.")
     fac = splu(
@@ -163,6 +194,7 @@ def analyze_factor(
     index_bits: int | None = None,
     singular_as_error: bool = False,
 ) -> KLUFactorization:
+    """Alias for :func:`splu`."""
     return splu(A, index_bits=index_bits, singular_as_error=singular_as_error)
 
 

@@ -18,7 +18,7 @@ pip install "nbklu[scipy]"
 pip install git+https://github.com/determ1ne/nbklu.git
 ```
 
-## High-level usage
+## Solver usage
 
 ```python
 import numpy as np
@@ -59,7 +59,8 @@ Complex APIs accept both:
 
 ## Notes
 
-KLU docs: <https://github.com/DrTimothyAldenDavis/SuiteSparse/blob/dev/KLU/Doc/KLU_UserGuide.pdf>
+- KLU docs: <https://github.com/DrTimothyAldenDavis/SuiteSparse/blob/dev/KLU/Doc/KLU_UserGuide.pdf>
+- Python API docs: `docs/python-api.md`
 
 ## SciPy API (`nbklu.scipy`)
 

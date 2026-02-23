@@ -1,3 +1,15 @@
+"""Python interface for KLU sparse direct solves.
+
+This module wraps the low-level ``nbklu._ext`` bindings with a stateful solver API.
+It follows the KLU workflow from the SuiteSparse KLU user guide:
+
+1. ``analyze`` or ``analyze_given`` (symbolic analysis of sparsity pattern)
+2. ``factor`` (numeric LU factorization)
+3. ``solve`` / ``tsolve`` (solve one or many right-hand sides)
+4. Optional diagnostics: ``flops``, ``rgrowth``, ``condest``, ``rcond``
+5. Optional ``refactor`` for repeated solves with the same pattern
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -11,30 +23,42 @@ from . import _ext as raw
 
 
 class KLUException(Exception):
+    """Base exception for KLU solver API errors."""
+
     pass
 
 
 class KLUSingularException(KLUException):
+    """Raised when KLU reports a singular matrix and strict mode is enabled."""
+
     def __init__(self) -> None:
         super().__init__("Matrix is singular")
 
 
 class KLUOutOfMemoryException(KLUException):
+    """Raised when KLU reports allocation failure."""
+
     def __init__(self) -> None:
         super().__init__("Out of memory")
 
 
 class KLUInvalidOperationException(KLUException):
+    """Raised when inputs or solver state are invalid for an operation."""
+
     def __init__(self) -> None:
         super().__init__("Invalid operation")
 
 
 class KLUTooLargeException(KLUException):
+    """Raised when KLU reports integer overflow / size overflow."""
+
     def __init__(self) -> None:
         super().__init__("Overflow error")
 
 
 class KLUUnknownException(KLUException):
+    """Raised for unknown status codes returned by KLU."""
+
     pass
 
 
@@ -60,6 +84,7 @@ class _SolverBase:
     numeric: Any | None
 
     def __init__(self, singular_as_error: bool = False) -> None:
+        """Create a solver instance and initialize KLU defaults."""
         self.common = self._common_ctor()
         self.common.defaults()
         self.symbolic = None
@@ -126,6 +151,20 @@ class _SolverBase:
             self.symbolic = None
 
     def analyze(self, n: int, Ap: NDArray[Any], Ai: NDArray[Any]) -> None:
+        """Run symbolic analysis on a CSC pattern.
+
+        Parameters
+        ----------
+        n
+            Matrix dimension for an ``n x n`` system.
+        Ap, Ai
+            CSC column pointer and row index arrays.
+
+        Notes
+        -----
+        Ordering behavior is controlled by ``self.common.ordering``:
+        ``0`` AMD, ``1`` COLAMD, ``2`` natural/user permutations, ``3`` user callback.
+        """
         self._free_numeric()
         self._free_symbolic()
         self.n = int(n)
@@ -142,6 +181,11 @@ class _SolverBase:
         Puser: NDArray[Any] | None = None,
         Quser: NDArray[Any] | None = None,
     ) -> None:
+        """Run symbolic analysis using user-provided permutations.
+
+        ``Puser`` and ``Quser`` are optional length-``n`` permutations.
+        ``None`` uses natural ordering for that side.
+        """
         self._free_numeric()
         self._free_symbolic()
         self.n = int(n)
@@ -155,6 +199,10 @@ class _SolverBase:
         self._raise_if_error()
 
     def factor(self, Ax: NDArray[Any]) -> None:
+        """Compute numeric LU factors for current pattern.
+
+        ``Ax`` must match the nonzero pattern passed to ``analyze``.
+        """
         if self.symbolic is None or self.Ap is None or self.Ai is None:
             raise KLUException("Symbolic factorization not performed")
         self._free_numeric()
@@ -163,6 +211,11 @@ class _SolverBase:
         self._raise_if_error()
 
     def refactor(self, Ax: NDArray[Any]) -> None:
+        """Refactor with the same sparsity pattern and pivot order.
+
+        This is typically faster than ``factor`` and avoids new allocations,
+        but can be less numerically robust than a fresh factorization.
+        """
         if self.symbolic is None or self.numeric is None:
             raise KLUException("Numeric factorization not performed")
         if self.Ap is None or self.Ai is None:
@@ -172,6 +225,10 @@ class _SolverBase:
         self._raise_if_error()
 
     def solve_(self, B: NDArray[Any]) -> NDArray[Any]:
+        """In-place solve of ``A x = b`` using existing factors.
+
+        ``B`` can be shape ``(n,)`` or ``(nrhs, n)`` (row-major RHS batch).
+        """
         if self.symbolic is None or self.numeric is None:
             raise KLUException("Numeric factorization not performed")
         rhs, n, nrhs = self._coerce_rhs(B)
@@ -182,9 +239,16 @@ class _SolverBase:
         return rhs
 
     def solve(self, B: NDArray[Any]) -> NDArray[Any]:
+        """Solve ``A x = b`` and return a copied result."""
         return self.solve_(np.array(B, copy=True))
 
     def tsolve_(self, B: NDArray[Any], conj_solve: int = 0) -> NDArray[Any]:
+        """In-place solve of ``A.T x = b`` or ``A.H x = b``.
+
+        For complex solvers:
+        - ``conj_solve=0`` solves transpose system ``A.T x = b``
+        - nonzero ``conj_solve`` solves conjugate-transpose system ``A.H x = b``
+        """
         if self.symbolic is None or self.numeric is None:
             raise KLUException("Numeric factorization not performed")
         rhs, n, nrhs = self._coerce_rhs(B)
@@ -206,19 +270,26 @@ class _SolverBase:
         return rhs
 
     def tsolve(self, B: NDArray[Any], conj_solve: int = 0) -> NDArray[Any]:
+        """Transpose/conjugate-transpose solve on a copied RHS."""
         return self.tsolve_(np.array(B, copy=True), conj_solve=conj_solve)
 
     def sort(self) -> int:
+        """Sort row indices inside extracted L/U columns.
+
+        Mostly useful before ``extract`` or for slightly faster repeated solves.
+        """
         ret = self._fns.sort(self.symbolic, self.numeric, self.common)
         self._raise_if_error()
         return int(ret)
 
     def flops(self) -> float:
+        """Return factorization flop count from ``common.flops``."""
         self._fns.flops(self.symbolic, self.numeric, self.common)
         self._raise_if_error()
         return float(self.common.flops)
 
     def rgrowth(self, Ax: NDArray[Any]) -> float:
+        """Return reciprocal pivot growth estimate for current factors."""
         if self.Ap is None or self.Ai is None:
             raise KLUException("Pattern is not initialized")
         ax = self._coerce_values(Ax)
@@ -227,6 +298,7 @@ class _SolverBase:
         return float(self.common.rgrowth)
 
     def condest(self, Ax: NDArray[Any]) -> float:
+        """Estimate 1-norm condition number using KLU's ``condest`` routine."""
         if self.Ap is None:
             raise KLUException("Pattern is not initialized")
         ax = self._coerce_values(Ax)
@@ -235,6 +307,7 @@ class _SolverBase:
         return float(self.common.condest)
 
     def rcond(self) -> float:
+        """Return cheap reciprocal condition estimate from U diagonal ratios."""
         self._fns.rcond(self.symbolic, self.numeric, self.common)
         self._raise_if_error()
         return float(self.common.rcond)
@@ -246,6 +319,21 @@ class _SolverBase:
         Rs: NDArray[np.float64] | None = None,
         W: NDArray[Any] | None = None,
     ) -> NDArray[np.float64]:
+        """Compute row scaling factors and optionally validate sparse structure.
+
+        Parameters
+        ----------
+        scale
+            ``<0`` skip checks/scaling logic, ``0`` no scaling, ``1`` row-abs-sum,
+            ``2`` row-abs-max.
+        Ax
+            CSC nonzero values for current pattern.
+        Rs
+            Optional output array (length ``n``) for row scaling factors.
+        W
+            Optional integer workspace (length ``n``); if omitted, duplicate-entry
+            checks are skipped.
+        """
         if self.Ap is None or self.Ai is None:
             raise KLUException("Pattern is not initialized")
         ax = self._coerce_values(Ax)
@@ -257,6 +345,10 @@ class _SolverBase:
         return rs
 
     def extract(self) -> dict[str, NDArray[Any]]:
+        """Extract ``L``, ``U``, off-diagonal ``F``, permutations and scaling.
+
+        Returns arrays analogous to KLU's ``klu_extract`` / ``klu_z_extract``.
+        """
         if self.symbolic is None or self.numeric is None:
             raise KLUException("Numeric factorization not performed")
         n = int(self.n)
@@ -360,6 +452,7 @@ class _SolverBase:
         }
 
     def close(self) -> None:
+        """Free numeric and symbolic objects held by this solver."""
         self._free_numeric()
         self._free_symbolic()
 
@@ -371,6 +464,7 @@ class _SolverBase:
 
 
 class KLUSolver32Real(_SolverBase):
+    """KLU solver for real-valued systems with 32-bit CSC indices."""
     _index_dtype = np.int32
     _complex = False
     _common_ctor = raw.Common
@@ -392,6 +486,7 @@ class KLUSolver32Real(_SolverBase):
 
 
 class KLUSolver32Complex(_SolverBase):
+    """KLU solver for complex-valued systems with 32-bit CSC indices."""
     _index_dtype = np.int32
     _complex = True
     _common_ctor = raw.Common
@@ -413,6 +508,7 @@ class KLUSolver32Complex(_SolverBase):
 
 
 class KLUSolver64Real(_SolverBase):
+    """KLU solver for real-valued systems with 64-bit CSC indices."""
     _index_dtype = np.int64
     _complex = False
     _common_ctor = raw.LCommon
@@ -434,6 +530,7 @@ class KLUSolver64Real(_SolverBase):
 
 
 class KLUSolver64Complex(_SolverBase):
+    """KLU solver for complex-valued systems with 64-bit CSC indices."""
     _index_dtype = np.int64
     _complex = True
     _common_ctor = raw.LCommon
@@ -460,6 +557,18 @@ def KLUSolver(
     complex_values: bool = False,
     singular_as_error: bool = False,
 ) -> _SolverBase:
+    """Factory for KLU solver variants.
+
+    Parameters
+    ----------
+    index_bits
+        ``32`` for ``int32`` CSC indices, ``64`` for ``int64`` CSC indices.
+    complex_values
+        Select real or complex KLU function family.
+    singular_as_error
+        If true, raise ``KLUSingularException`` on singular systems. Otherwise
+        singular status emits a warning.
+    """
     if index_bits not in (32, 64):
         raise KLUException("index_bits must be 32 or 64")
     if index_bits == 32 and not complex_values:
