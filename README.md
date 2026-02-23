@@ -12,6 +12,8 @@
 
 ```bash
 pip install nbklu
+# optional SciPy integration
+pip install "nbklu[scipy]"
 # or from source
 pip install git+https://github.com/determ1ne/nbklu.git
 ```
@@ -58,3 +60,27 @@ Complex APIs accept both:
 ## Notes
 
 KLU docs: <https://github.com/DrTimothyAldenDavis/SuiteSparse/blob/dev/KLU/Doc/KLU_UserGuide.pdf>
+
+## SciPy API (`nbklu.scipy`)
+
+SciPy integration interface mirrors `scipy.sparse.linalg` patterns:
+
+```python
+import numpy as np
+from scipy.sparse import csc_matrix
+from nbklu.scipy import spsolve, factorized, splu
+
+A = csc_matrix(...)
+b = np.array(...)
+
+x = spsolve(A, b)
+
+solve = factorized(A)
+x2 = solve(b)
+
+lu = splu(A)
+x3 = lu.solve(b)
+x4 = lu.solve(b, trans="T")
+```
+
+This module accepts SciPy sparse matrices/arrays and internally dispatches to the appropriate KLU family.

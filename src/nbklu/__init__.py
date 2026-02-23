@@ -1,3 +1,4 @@
+from . import scipy
 from .solver import (
     KLUException,
     KLUInvalidOperationException,
@@ -28,4 +29,5 @@ __all__ = [
     "KLUInvalidOperationException",
     "KLUTooLargeException",
     "KLUUnknownException",
+    "scipy",
 ]

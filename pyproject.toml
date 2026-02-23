@@ -17,6 +17,11 @@ classifiers = [
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 
+[project.optional-dependencies]
+scipy = [
+    "scipy>=1.11",
+]
+
 [project.urls]
 Homepage = "https://github.com/determ1ne/nbklu"
 Issues = "https://github.com/determ1ne/nbklu/issues"
